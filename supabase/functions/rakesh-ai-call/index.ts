@@ -72,18 +72,19 @@ async function startCall(req: Request) {
   if (!session?.id) throw new Error("Could not create call session.");
 
   const streamUrl = `${SUPABASE_URL.replace("https://", "wss://")}/functions/v1/rakesh-ai-call?mode=stream&token=${encodeURIComponent(STREAM_TOKEN)}&sample-rate=8000`;
-  const form = new URLSearchParams({
-    From: phone,
-    CallerId: EXOTEL_CALLER_ID,
-    StreamUrl: streamUrl,
-    StreamType: "bidirectional",
-    TimeLimit: "180",
-    CustomField: `session_id=${session.id}`,
-    StatusCallback: `${SUPABASE_URL}/functions/v1/rakesh-ai-call?mode=status&token=${encodeURIComponent(STREAM_TOKEN)}`
-  });
+  const form = new FormData();
+  form.set("From", phone);
+  form.set("CallerId", EXOTEL_CALLER_ID);
+  form.set("StreamUrl", streamUrl);
+  form.set("StreamType", "bidirectional");
+  form.set("TimeLimit", "180");
+  form.set("CustomField", `session_id=${session.id}`);
+  form.set("StatusCallback", `${SUPABASE_URL}/functions/v1/rakesh-ai-call?mode=status&token=${encodeURIComponent(STREAM_TOKEN)}`);
+  form.append("StatusCallbackEvents[]", "terminal");
+  form.append("StatusCallbackEvents[]", "answered");
   const response = await fetch(`${EXOTEL_API_BASE}/v1/Accounts/${encodeURIComponent(EXOTEL_ACCOUNT)}/Calls/connect`, {
     method: "POST",
-    headers: { authorization: basicAuth(), "content-type": "application/x-www-form-urlencoded" },
+    headers: { authorization: basicAuth() },
     body: form
   });
   const text = await response.text();
