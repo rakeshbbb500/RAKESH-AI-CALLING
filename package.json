@@ -1,0 +1,12 @@
+{
+  "name": "rakesh-ai-calling",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sarvam": "node --env-file=.env sarvam-chat.js"
+  },
+  "dependencies": {
+    "sarvamai": "^1.1.10"
+  }
+}
