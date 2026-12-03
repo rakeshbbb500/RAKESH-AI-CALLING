@@ -1,42 +1,26 @@
 const $ = (id) => document.getElementById(id);
-const toast = (message) => {
-  const el = $("toast");
-  el.textContent = message;
-  el.classList.add("show");
-  window.clearTimeout(toast.timer);
-  toast.timer = window.setTimeout(() => el.classList.remove("show"), 2600);
-};
-const views = { call: ["view-call", "New Call"], history: ["view-history", "Call History"], settings: ["view-settings", "Agent Settings"] };
-document.querySelectorAll(".nav-item").forEach((button) => {
-  button.addEventListener("click", () => {
-    document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
-    document.querySelectorAll(".view").forEach((view) => view.classList.remove("active"));
-    button.classList.add("active");
-    const [viewId, title] = views[button.dataset.view];
-    $(viewId).classList.add("active");
-    $("page-title").textContent = title;
-  });
-});
-const draftKeys = ["phone", "script-one", "script-two"];
-$("save-draft").addEventListener("click", () => {
-  const draft = Object.fromEntries(draftKeys.map((key) => [key, $(key).value]));
-  localStorage.setItem("rakesh-ai-call-draft", JSON.stringify(draft));
-  toast("Script draft આ બ્રાઉઝરમાં સેવ થઈ ગઈ.");
-});
-try {
-  const draft = JSON.parse(localStorage.getItem("rakesh-ai-call-draft") || "null");
-  if (draft) draftKeys.forEach((key) => { if (typeof draft[key] === "string") $(key).value = draft[key]; });
-} catch { /* Ignore invalid local draft data. */ }
-$("save-settings").addEventListener("click", () => {
-  const settings = { businessName: $("business-name").value.trim(), businessInfo: $("business-info").value.trim(), language: $("voice-language").value };
-  localStorage.setItem("rakesh-ai-agent-settings", JSON.stringify(settings));
-  $("settings-note").textContent = "Settings આ બ્રાઉઝરમાં સેવ થઈ છે. Supabase sync હજી સેટ કરવાનું બાકી છે.";
-  toast("Agent settings draft સેવ થઈ.");
-});
-try {
-  const settings = JSON.parse(localStorage.getItem("rakesh-ai-agent-settings") || "null");
-  if (settings) { $("business-name").value = settings.businessName || ""; $("business-info").value = settings.businessInfo || ""; $("voice-language").value = settings.language || "gu-IN"; }
-} catch { /* Ignore invalid local settings. */ }
-$("call-button").addEventListener("click", () => toast("Calling provider હજી કનેક્ટ નથી. વાસ્તવિક કોલ શરૂ થયો નથી."));
-$("refresh-history").addEventListener("click", () => toast("History માટે Supabase connection હજી સેટ કરવાનું બાકી છે."));
-$("phone").addEventListener("input", (event) => { event.target.value = event.target.value.replace(/\\D/g, "").slice(0, 10); });
+const SUPABASE_URL = "https://bgakkkbavdtcndylpwgd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_fcs7MDIxJomgpkkuHLH1eg_Zt_UcHMh";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const CALL_URL = SUPABASE_URL + "/functions/v1/rakesh-ai-call";
+let user = null, consentId = null;
+function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),3000);}
+const views={call:["view-call","New Call"],history:["view-history","Call History"],settings:["view-settings","Agent Settings"]};
+document.querySelectorAll(".nav-item").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll(".nav-item").forEach(x=>x.classList.toggle("active",x===button));document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));const [id,title]=views[button.dataset.view];$(id).classList.add("active");$("page-title").textContent=title;if(button.dataset.view==="history")loadHistory();}));
+async function setSession(session){user=session?.user??null;$("auth-panel").hidden=!!session;$("app-shell").hidden=!session;if(session)await loadHistory();}
+async function auth(mode){const email=$("auth-email").value.trim(),password=$("auth-password").value;if(!email||password.length<6){$("auth-message").textContent="Email અને ઓછામાં ઓછા 6 અક્ષરનો password આપો.";return;}$("auth-message").textContent="રાહ જુઓ...";const r=mode==="signup"?await sb.auth.signUp({email,password}):await sb.auth.signInWithPassword({email,password});if(r.error){$("auth-message").textContent=r.error.message;return;}if(mode==="signup"&&!r.data.session){$("auth-message").textContent="Account બન્યું. Email confirmation પછી login કરો.";return;}await setSession(r.data.session);}
+$("login-button").addEventListener("click",()=>auth("login"));$("signup-button").addEventListener("click",()=>auth("signup"));$("logout-button").addEventListener("click",async()=>{await sb.auth.signOut();await setSession(null);});
+sb.auth.onAuthStateChange((_e,session)=>{setSession(session);});sb.auth.getSession().then(({data})=>setSession(data.session));
+const draftKeys=["phone","script-one","script-two","contact-name","consent-source"];
+$("save-draft").addEventListener("click",()=>{localStorage.setItem("rakesh-ai-call-draft",JSON.stringify(Object.fromEntries(draftKeys.map(k=>[k,$(k).value]))));toast("Draft સેવ થઈ.");});
+try{const d=JSON.parse(localStorage.getItem("rakesh-ai-call-draft")||"null");if(d)draftKeys.forEach(k=>{if(typeof d[k]==="string")$(k).value=d[k];});}catch{}
+$("phone").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,10);consentId=null;$("call-button").disabled=true;});
+$("consent-check").addEventListener("change",()=>{consentId=null;$("call-button").disabled=true;});
+$("save-consent").addEventListener("click",async()=>{if(!user)return toast("પહેલા login કરો.");const phone=$("phone").value.replace(/\D/g,""),name=$("contact-name").value.trim(),source=$("consent-source").value.trim();if(phone.length!==10||!name||!source||!$("consent-check").checked)return toast("નંબર, નામ, મંજૂરીનો સ્રોત અને checkbox જરૂરી છે.");const {data,error}=await sb.from("voice_call_consents").upsert({owner_id:user.id,contact_name:name,phone_e164:"+91"+phone,opted_in:true,consent_source:source,consent_at:new Date().toISOString(),opted_out_at:null},{onConflict:"owner_id,phone_e164"}).select("id").single();if(error)return toast("Consent સેવ ન થયું: "+error.message);consentId=data.id;$("call-button").disabled=false;toast("Consent record સેવ થયું.");});
+$("call-button").addEventListener("click",async()=>{if(!user||!consentId||!$("consent-check").checked)return toast("પહેલા consent સેવ કરો.");const {data:{session}}=await sb.auth.getSession();$("call-button").disabled=true;$("call-note").textContent="Call request મોકલી રહ્યા છીએ...";try{const r=await fetch(CALL_URL,{method:"POST",headers:{apikey:SUPABASE_KEY,authorization:"Bearer "+session.access_token,"content-type":"application/json"},body:JSON.stringify({action:"start",consent_id:consentId,phone:$("phone").value,script_one:$("script-one").value,script_two:$("script-two").value,business_knowledge:$("business-info").value})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Call request failed");$("call-note").textContent="Exotelએ request સ્વીકારી. Provider statusની રાહ જુઓ.";toast("Call request સ્વીકારાઈ.");await loadHistory();}catch(e){$("call-note").textContent=e.message;toast(e.message);$("call-button").disabled=false;}});
+async function loadHistory(){if(!user)return;const box=$("history-list");if(!box)return;box.innerHTML="<p class='muted'>Loading...</p>";const {data,error}=await sb.from("call_sessions").select("id,phone_number,status,created_at,summary").order("created_at",{ascending:false}).limit(30);if(error){box.textContent="History load ન થઈ: "+error.message;return;}if(!data.length){box.textContent="હજુ કોઈ call record નથી.";return;}box.innerHTML=data.map(x=>'<div class="history-row"><div><strong>'+esc(x.phone_number)+'</strong><small>'+new Date(x.created_at).toLocaleString("gu-IN")+'</small></div><span class="pill">'+esc(x.status)+'</span></div>').join("");}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+$("refresh-history").addEventListener("click",loadHistory);
+$("save-settings").addEventListener("click",()=>{localStorage.setItem("rakesh-ai-agent-settings",JSON.stringify({businessName:$("business-name").value,businessInfo:$("business-info").value,language:$("voice-language").value}));$("settings-note").textContent="Settings આ browserમાં સેવ થઈ.";toast("Settings draft સેવ થઈ.");});
+try{const s=JSON.parse(localStorage.getItem("rakesh-ai-agent-settings")||"null");if(s){$("business-name").value=s.businessName||"RAKESH BARAIYA";$("business-info").value=s.businessInfo||"Website Development, Android/Mobile App Development, Business Management Software, UI/UX Design, WhatsApp Tools & Automation. Contact: 7990138929";$("voice-language").value=s.language||"gu-IN";}}catch{}
+if(!$("business-name").value){$("business-name").value="RAKESH BARAIYA";$("business-info").value="Website Development, Android/Mobile App Development, Business Management Software, UI/UX Design, WhatsApp Tools & Automation. Contact: 7990138929";}
