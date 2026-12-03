@@ -8,7 +8,7 @@ const EXOTEL_KEY = Deno.env.get("EXOTEL_API_KEY") ?? "";
 const EXOTEL_TOKEN = Deno.env.get("EXOTEL_API_TOKEN") ?? "";
 const EXOTEL_ACCOUNT = Deno.env.get("EXOTEL_ACCOUNT_SID") ?? "";
 const EXOTEL_CALLER_ID = Deno.env.get("EXOTEL_CALLER_ID") ?? "";
-const EXOTEL_FLOW_URL = Deno.env.get("EXOTEL_FLOW_URL") ?? "";
+
 const EXOTEL_API_BASE = (Deno.env.get("EXOTEL_API_BASE") ?? "https://api.exotel.com").replace(/\/$/, "");
 const STREAM_TOKEN = Deno.env.get("EXOTEL_STREAM_TOKEN") ?? "";
 
@@ -41,7 +41,7 @@ function basicAuth() { return `Basic ${btoa(`${EXOTEL_KEY}:${EXOTEL_TOKEN}`)}`; 
 async function startCall(req: Request) {
   const user = await authenticatedUser(req);
   if (!user?.id) return json({ error: "Sign in to the dashboard first." }, 401);
-  if (!need(SARVAM_KEY, EXOTEL_KEY, EXOTEL_TOKEN, EXOTEL_ACCOUNT, EXOTEL_CALLER_ID, EXOTEL_FLOW_URL, STREAM_TOKEN)) {
+  if (!need(SARVAM_KEY, EXOTEL_KEY, EXOTEL_TOKEN, EXOTEL_ACCOUNT, EXOTEL_CALLER_ID, STREAM_TOKEN)) {
     return json({ error: "Calling provider secrets are not configured in Supabase yet." }, 503);
   }
   const input = await req.json();
@@ -71,10 +71,13 @@ async function startCall(req: Request) {
   const session = sessions?.[0];
   if (!session?.id) throw new Error("Could not create call session.");
 
+  const streamUrl = `${SUPABASE_URL.replace("https://", "wss://")}/functions/v1/rakesh-ai-call?mode=stream&token=${encodeURIComponent(STREAM_TOKEN)}&sample-rate=8000`;
   const form = new URLSearchParams({
     From: phone,
     CallerId: EXOTEL_CALLER_ID,
-    Url: EXOTEL_FLOW_URL,
+    StreamUrl: streamUrl,
+    StreamType: "bidirectional",
+    TimeLimit: "180",
     CustomField: `session_id=${session.id}`,
     StatusCallback: `${SUPABASE_URL}/functions/v1/rakesh-ai-call?mode=status&token=${encodeURIComponent(STREAM_TOKEN)}`
   });
@@ -246,7 +249,7 @@ async function handleStream(req: Request) {
   socket.onmessage = async (event) => {
     try {
       const data = JSON.parse(String(event.data));
-      if (data.event === "start") {
+      if (data.event === "connected") {\n        return;\n      } else if (data.event === "start") {
         streamSid = data.start?.stream_sid ?? data.stream_sid ?? "";
         const custom = data.start?.custom_parameters ?? {};
         sessionId = custom.session_id ?? custom.CustomField?.match?.(/session_id=([0-9a-f-]+)/i)?.[1] ?? "";
