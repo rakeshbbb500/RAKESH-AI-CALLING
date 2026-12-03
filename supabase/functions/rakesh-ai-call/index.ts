@@ -71,7 +71,7 @@ async function startCall(req: Request) {
   const session = sessions?.[0];
   if (!session?.id) throw new Error("Could not create call session.");
 
-  const streamUrl = `${SUPABASE_URL.replace("https://", "wss://")}/functions/v1/rakesh-ai-call?mode=stream&token=${encodeURIComponent(STREAM_TOKEN)}&sample-rate=8000`;
+  const streamUrl = `${SUPABASE_URL.replace("https://", "wss://")}/functions/v1/rakesh-ai-call?mode=stream&token=${encodeURIComponent(STREAM_TOKEN)}&sample-rate=8000&session_id=${encodeURIComponent(session.id)}`;
   const form = new FormData();
   form.set("From", phone);
   form.set("CallerId", EXOTEL_CALLER_ID);
@@ -253,7 +253,7 @@ async function handleStream(req: Request) {
       if (data.event === "connected") {\n        return;\n      } else if (data.event === "start") {
         streamSid = data.start?.stream_sid ?? data.stream_sid ?? "";
         const custom = data.start?.custom_parameters ?? {};
-        sessionId = custom.session_id ?? custom.CustomField?.match?.(/session_id=([0-9a-f-]+)/i)?.[1] ?? "";
+        sessionId = new URL(req.url).searchParams.get("session_id") ?? custom.session_id ?? custom.CustomField?.match?.(/session_id=([0-9a-f-]+)/i)?.[1] ?? "";
         if (!sessionId) { socket.close(1008, "missing session id"); return; }
         const rows = await db(`call_sessions?id=eq.${encodeURIComponent(sessionId)}&select=*`);
         session = rows?.[0];
