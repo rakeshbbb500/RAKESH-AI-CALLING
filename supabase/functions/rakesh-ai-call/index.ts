@@ -201,7 +201,8 @@ async function handleStream(req: Request) {
     if (audio.length < 3200) return;
     const words = await transcribe(audio);
     if (!words) return;
-    transcript += `\nગ્રાહક: ${words}`;
+    transcript += `
+ગ્રાહક: ${words}`;
     await logMessage(sessionId, "customer", words);
     if (!consentAccepted) {
       if (isNo(words)) {
@@ -215,7 +216,8 @@ async function handleStream(req: Request) {
         await updateSession(sessionId, { status: "in_progress", consent_result: "yes", started_at: new Date().toISOString() });
         const opening = session.script_two_snapshot || "અમે RAKESH BARAIYA BUSINESS તરફથી વેબસાઇટ અને મોબાઇલ એપ્લિકેશન બનાવીએ છીએ. આપના વ્યવસાય માટે કઈ પ્રકારની ડિજિટલ સેવા ઉપયોગી થઈ શકે તે સમજવા માંગીએ છીએ.";
         conversation.push({ role: "assistant", content: opening });
-        transcript += `\nસહાયક: ${opening}`;
+        transcript += `
+સહાયક: ${opening}`;
         await logMessage(sessionId, "assistant", opening); await speak(socket, streamSid, opening);
         return;
       }
@@ -230,7 +232,8 @@ async function handleStream(req: Request) {
     if (isNo(words) && /(કોલ|વાત|બંધ|રોકો|નહીં|નહિ|stop|don't|do not)/i.test(words)) {
       const bye = "બરાબર, હવે વાત બંધ કરું છું. આપનો આભાર અને દિવસ શુભ રહે.";
       await logMessage(sessionId, "assistant", bye); await speak(socket, streamSid, bye);
-      transcript += `\nસહાયક: ${bye}`;
+      transcript += `
+સહાયક: ${bye}`;
       await updateSession(sessionId, { status: "completed", ended_at: new Date().toISOString(), transcript_text: transcript });
       socket.close(); return;
     }
@@ -241,7 +244,8 @@ async function handleStream(req: Request) {
     ]);
     if (!answer) return;
     conversation.push({ role: "assistant", content: answer });
-    transcript += `\nસહાયક: ${answer}`;
+    transcript += `
+સહાયક: ${answer}`;
     await logMessage(sessionId, "assistant", answer);
     await updateSession(sessionId, { transcript_text: transcript });
     await speak(socket, streamSid, answer);
@@ -250,7 +254,9 @@ async function handleStream(req: Request) {
   socket.onmessage = async (event) => {
     try {
       const data = JSON.parse(String(event.data));
-      if (data.event === "connected") {\n        return;\n      } else if (data.event === "start") {
+      if (data.event === "connected") {
+        return;
+      } else if (data.event === "start") {
         streamSid = data.start?.stream_sid ?? data.stream_sid ?? "";
         const custom = data.start?.custom_parameters ?? {};
         sessionId = new URL(req.url).searchParams.get("session_id") ?? custom.session_id ?? custom.CustomField?.match?.(/session_id=([0-9a-f-]+)/i)?.[1] ?? "";
